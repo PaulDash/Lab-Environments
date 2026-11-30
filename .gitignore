@@ -1,4 +1,7 @@
 Lab-Environments.code-workspace
 **/Deploy.ps1
+Deploy-Lab.config.json
+**/_backup/
 Mastering-PKI/dsc/Conf - Snippets.ps1
 How to Sysprep.txt
+Lab-bastion.json

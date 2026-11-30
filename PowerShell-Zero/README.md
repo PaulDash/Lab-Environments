@@ -8,11 +8,15 @@ Azure DevTest Labs environment for the PowerShell Zero-to-Hero course. Domain: `
 | VM | OS | Role |
 | ---- | ---- | ----- |
 | DC | Windows Server 2025 Core | Trusted Launch AD DS, DNS, sample OUs/users/groups |
-| CLI | Windows 11 + tools (Gen 2) | Trusted Launch student workstation, domain joined with RSAT |
+| CLI | Windows Server 2025 custom image + tools (Gen 2) | Trusted Launch student workstation, domain joined; RSAT depends on the image |
 | WEB (optional) | Windows Server 2025 Desktop | Trusted Launch IIS/file server with seeded services and event log |
 
 Accounts: `labadmin` (domain admin) and many sample accounts (standard user) with the same password.
 
 ## Key parameters
 
-`deployWebServer`, `addPublicIPToClient`, `deployBastion`, `rdpSourceAddressPrefix` (defaults to the blocking placeholder `0.0.0.0/32`; set it once student addresses are known).
+`deployWebServer`, `remoteAccessMethod` (`PublicIP` or `Bastion`), `bastionSku`, `rdpSourceAddressPrefix` (defaults to the blocking placeholder `0.0.0.0/32`; set it once student addresses are known).
+
+## Deployment
+
+Rebuild the DSC archives with `Build-DscArchives.ps1` after changing `dsc\*.ps1`, publish the lab to the DevTest Labs artifact source, then run `Deploy-Lab.ps1` from the repository root and choose `PowerShell-Zero`. `Test-Preflight.ps1` adds the CLI gallery image checks. The earlier `Deploy.ps1` is kept in `_backup`.

@@ -11,6 +11,9 @@
     "provisionLinux": {
       "value": "No"
     },
+    "remoteAccessMethod": {
+      "value": "Bastion"
+    },
     "vNetSecondOctet": {
       "value": 20
     }

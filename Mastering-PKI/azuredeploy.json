@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
-  "contentVersion": "1.0.0.1",
+  "contentVersion": "2.0.0.0",
   "parameters": {
     "provisionLinux": {
       "type": "string",
@@ -71,22 +71,33 @@
         "description": "Size of the Linux VM"
       }
     },
+    "remoteAccessMethod": {
+      "type": "string",
+      "defaultValue": "Bastion",
+      "allowedValues": [
+        "Bastion",
+        "PublicIP"
+      ],
+      "metadata": {
+        "description": "Bastion deploys Azure Bastion and no public IPs. PublicIP gives every VM a public IP, reachable only from rdpSourceAddressPrefix. The choices are mutually exclusive."
+      }
+    },
+    "bastionSku": {
+      "type": "string",
+      "defaultValue": "Basic",
+      "allowedValues": [
+        "Basic",
+        "Standard"
+      ],
+      "metadata": {
+        "description": "SKU of the Azure Bastion host. Used only when remoteAccessMethod is Bastion."
+      }
+    },
     "rdpSourceAddressPrefix": {
       "type": "string",
       "defaultValue": "0.0.0.0/32",
       "metadata": {
-        "description": "Source address or CIDR allowed inbound (RDP, SSH, HTTP, HTTPS). The default blocks all traffic; set it once the student addresses are known."
-      }
-    },
-    "addPublicIPAddressToEachVM": {
-      "type": "string",
-      "defaultValue": "Yes",
-      "allowedValues": [
-        "Yes",
-        "No"
-      ],
-      "metadata": {
-        "description": "Specify if each VM should have a public IP and be reachable from Internet."
+        "description": "Source address or CIDR allowed inbound (RDP, SSH, HTTP, HTTPS) when remoteAccessMethod is PublicIP. The default blocks all traffic."
       }
     },
     "_artifactsLocation": {
@@ -111,7 +122,7 @@
       "vmCAEntName":   "CA",
       "vmIISName":     "IIS",
       "vmCALinuxName": "CA-Linux",
-      "vmStorageAccountType": "Standard_LRS",
+      "vmStorageAccountType": "StandardSSD_LRS",
       "domainFQDN": "lab.graydaycafe.com",
       "timeZone": "Central Europe Standard Time",
       "enableAutomaticUpdates": false
@@ -123,6 +134,9 @@
       "vNetSubnet1Prefix": "[format('10.{0}.1.0/24', parameters('vNetSecondOctet'))]",
       "vNetSubnet2Name":   "GDC-VPN",
       "vNetSubnet2Prefix": "[format('10.{0}.2.0/24', parameters('vNetSecondOctet'))]",
+      "bastionSubnetName": "AzureBastionSubnet",
+      "bastionName": "[concat(resourceGroup().name, '-bastion')]",
+      "bastionPublicIPName": "[concat(resourceGroup().name, '-bastion-pip')]",
       "nsgName": "NSG-Lab",
       "vmDCPublicIPNicAssociation": {
         "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('vmDC').vmPublicIPName)]"
@@ -139,7 +153,7 @@
       "vmCALinuxPublicIPNicAssociation": {
         "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('vmCALinux').vmPublicIPName)]"
       },
-      "nsgSecurityRules": [
+      "nsgRulesManagement": [
         {
           "name": "allow-rdp-rule",
           "properties": {
@@ -147,7 +161,7 @@
             "protocol": "Tcp",
             "sourcePortRange": "*",
             "destinationPortRange": "3389",
-            "sourceAddressPrefix": "[parameters('rdpSourceAddressPrefix')]",
+            "sourceAddressPrefix": "[variables('inboundSourcePrefix')]",
             "destinationAddressPrefix": "*",
             "access": "Allow",
             "priority": 100,
@@ -155,13 +169,29 @@
           }
         },
         {
+          "name": "allow-ssh-rule",
+          "properties": {
+            "description": "Allow SSH",
+            "protocol": "Tcp",
+            "sourcePortRange": "*",
+            "destinationPortRange": "22",
+            "sourceAddressPrefix": "[variables('inboundSourcePrefix')]",
+            "destinationAddressPrefix": "*",
+            "access": "Allow",
+            "priority": 110,
+            "direction": "Inbound"
+          }
+        }
+      ],
+      "nsgRulesWeb": [
+        {
           "name": "allow-http-rule",
           "properties": {
             "description": "Allow HTTP",
             "protocol": "Tcp",
             "sourcePortRange": "*",
             "destinationPortRange": "80",
-            "sourceAddressPrefix": "[parameters('rdpSourceAddressPrefix')]",
+            "sourceAddressPrefix": "[variables('inboundSourcePrefix')]",
             "destinationAddressPrefix": "*",
             "access": "Allow",
             "priority": 120,
@@ -175,33 +205,46 @@
             "protocol": "Tcp",
             "sourcePortRange": "*",
             "destinationPortRange": "443",
-            "sourceAddressPrefix": "[parameters('rdpSourceAddressPrefix')]",
+            "sourceAddressPrefix": "[variables('inboundSourcePrefix')]",
             "destinationAddressPrefix": "*",
             "access": "Allow",
             "priority": 130,
             "direction": "Inbound"
           }
-        },
-        {
-          "name": "allow-ssh-rule",
-          "properties": {
-            "description": "Allow SSH",
-            "protocol": "Tcp",
-            "sourcePortRange": "*",
-            "destinationPortRange": "22",
-            "sourceAddressPrefix": "[parameters('rdpSourceAddressPrefix')]",
-            "destinationAddressPrefix": "*",
-            "access": "Allow",
-            "priority": 110,
-            "direction": "Inbound"
-          }
         }
       ]
     },
+    "clientPublicIP": "[equals(parameters('remoteAccessMethod'), 'PublicIP')]",
+    "deployBastion": "[equals(parameters('remoteAccessMethod'), 'Bastion')]",
+    "deployLinux": "[equals(parameters('provisionLinux'), 'Yes')]",
+    "bastionSubnetPrefix": "[format('10.{0}.3.0/26', parameters('vNetSecondOctet'))]",
+    "inboundSourcePrefix": "[if(variables('clientPublicIP'), parameters('rdpSourceAddressPrefix'), variables('bastionSubnetPrefix'))]",
+    "subnets": [
+      {
+        "name": "[variables('networkSettings').vNetSubnet1Name]",
+        "properties": {
+          "addressPrefix": "[variables('networkSettings').vNetSubnet1Prefix]"
+        }
+      },
+      {
+        "name": "[variables('networkSettings').vNetSubnet2Name]",
+        "properties": {
+          "addressPrefix": "[variables('networkSettings').vNetSubnet2Prefix]"
+        }
+      }
+    ],
+    "subnetBastion": [
+      {
+        "name": "[variables('networkSettings').bastionSubnetName]",
+        "properties": {
+          "addressPrefix": "[variables('bastionSubnetPrefix')]"
+        }
+      }
+    ],
     "vmDC": {
       "vmImagePublisher": "MicrosoftWindowsServer",
       "vmImageOffer": "WindowsServer",
-      "vmImageSKU": "2019-Datacenter-smalldisk",
+      "vmImageSKU": "2025-datacenter-smalldisk-g2",
       "vmOSDiskName": "Disk-DC-OS",
       "vmVmSize": "[parameters('vmDCSize')]",
       "vmNicName": "[concat('NIC-', variables('generalSettings').vmDCName, '-0')]",
@@ -213,7 +256,7 @@
     "vmIIS": {
       "vmImagePublisher": "MicrosoftWindowsServer",
       "vmImageOffer": "WindowsServer",
-      "vmImageSKU": "2016-Datacenter-smalldisk",
+      "vmImageSKU": "2025-datacenter-smalldisk-g2",
       "vmOSDiskName": "Disk-IIS-OS",
       "vmVmSize": "[parameters('vmIISSize')]",
       "vmNicName": "[concat('NIC-', variables('generalSettings').vmIISName, '-0')]",
@@ -235,7 +278,7 @@
     "vmCAEnt": {
       "vmImagePublisher": "MicrosoftWindowsServer",
       "vmImageOffer": "WindowsServer",
-      "vmImageSKU": "2016-Datacenter-smalldisk",
+      "vmImageSKU": "2025-datacenter-smalldisk-g2",
       "vmOSDiskName": "Disk-CAEnt-OS",
       "vmVmSize": "[parameters('vmCAEntSize')]",
       "vmNicName": "[concat('NIC-', variables('generalSettings').vmCAEntName, '-0')]",
@@ -244,9 +287,9 @@
       "shutdownResourceName": "[concat('shutdown-computevm-', variables('generalSettings').vmCAEntName)]"
     },
     "vmCALinux": {
-      "vmImagePublisher": "OpenLogic",
-      "vmImageOffer": "CentOS",
-      "vmImageSKU": "8_1",
+      "vmImagePublisher": "Canonical",
+      "vmImageOffer": "ubuntu-24_04-lts",
+      "vmImageSKU": "server",
       "vmOSDiskName": "Disk-CALinux-OS",
       "vmVmSize": "[parameters('vmCALinuxSize')]",
       "vmNicName": "[concat('NIC-', variables('generalSettings').vmCALinuxName, '-0')]",
@@ -284,7 +327,7 @@
         "displayName": "[variables('networkSettings').nsgName]"
       },
       "properties": {
-        "securityRules": "[variables('networkSettings').nsgSecurityRules]"
+        "securityRules": "[if(variables('clientPublicIP'), concat(variables('networkSettings').nsgRulesManagement, variables('networkSettings').nsgRulesWeb), variables('networkSettings').nsgRulesManagement)]"
       }
     },
     {
@@ -304,17 +347,46 @@
             "[variables('networkSettings').vNetPrefix]"
           ]
         },
-        "subnets": [
+        "subnets": "[if(variables('deployBastion'), concat(variables('subnets'), variables('subnetBastion')), variables('subnets'))]"
+      }
+    },
+    {
+      "condition": "[variables('deployBastion')]",
+      "name": "[variables('networkSettings').bastionPublicIPName]",
+      "type": "Microsoft.Network/publicIPAddresses",
+      "location": "[resourceGroup().location]",
+      "apiVersion": "2022-07-01",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static"
+      }
+    },
+    {
+      "condition": "[variables('deployBastion')]",
+      "name": "[variables('networkSettings').bastionName]",
+      "type": "Microsoft.Network/bastionHosts",
+      "location": "[resourceGroup().location]",
+      "apiVersion": "2022-07-01",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('networkSettings').vNetName)]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('networkSettings').bastionPublicIPName)]"
+      ],
+      "sku": {
+        "name": "[parameters('bastionSku')]"
+      },
+      "properties": {
+        "ipConfigurations": [
           {
-            "name": "[variables('networkSettings').vNetSubnet1Name]",
+            "name": "bastionIpConfig",
             "properties": {
-              "addressPrefix": "[variables('networkSettings').vNetSubnet1Prefix]"
-            }
-          },
-          {
-            "name": "[variables('networkSettings').vNetSubnet2Name]",
-            "properties": {
-              "addressPrefix": "[variables('networkSettings').vNetSubnet2Prefix]"
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('networkSettings').vNetName, variables('networkSettings').bastionSubnetName)]"
+              },
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('networkSettings').bastionPublicIPName)]"
+              }
             }
           }
         ]
@@ -323,7 +395,7 @@
 
 
     {
-      "condition": "[equals(parameters('addPublicIPAddressToEachVM'), 'Yes')]",
+      "condition": "[variables('clientPublicIP')]",
       "name": "[variables('vmDC').vmPublicIPName]",
       "type": "Microsoft.Network/publicIPAddresses",
       "location": "[resourceGroup().location]",
@@ -368,7 +440,7 @@
               "subnet": {
                 "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('networkSettings').vNetName, variables('networkSettings').vNetSubnet1Name)]"
               },
-              "publicIPAddress": "[if(equals(parameters('addPublicIPAddressToEachVM'), 'Yes'), variables('networkSettings').vmDCPublicIPNicAssociation, json('null'))]"
+              "publicIPAddress": "[if(variables('clientPublicIP'), variables('networkSettings').vmDCPublicIPNicAssociation, json('null'))]"
             }
           }
         ]
@@ -388,6 +460,13 @@
       "properties": {
         "hardwareProfile": {
           "vmSize": "[variables('vmDC').vmVmSize]"
+        },
+        "securityProfile": {
+          "securityType": "TrustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
         },
         "osProfile": {
           "computerName": "[variables('generalSettings').vmDCName]",
@@ -472,7 +551,7 @@
 
 
     {
-      "condition": "[equals(parameters('addPublicIPAddressToEachVM'), 'Yes')]",
+      "condition": "[variables('clientPublicIP')]",
       "name": "[variables('vmIIS').vmPublicIPName]",
       "type": "Microsoft.Network/publicIPAddresses",
       "location": "[resourceGroup().location]",
@@ -517,7 +596,7 @@
               "subnet": {
                 "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('networkSettings').vNetName, variables('networkSettings').vNetSubnet1Name)]"
               },
-              "publicIPAddress": "[if(equals(parameters('addPublicIPAddressToEachVM'), 'Yes'), variables('networkSettings').vmIISPublicIPNicAssociation, json('null'))]"
+              "publicIPAddress": "[if(variables('clientPublicIP'), variables('networkSettings').vmIISPublicIPNicAssociation, json('null'))]"
             }
           }
         ]
@@ -537,6 +616,13 @@
       "properties": {
         "hardwareProfile": {
           "vmSize": "[variables('vmIIS').vmVmSize]"
+        },
+        "securityProfile": {
+          "securityType": "TrustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
         },
         "osProfile": {
           "computerName": "[variables('generalSettings').vmIISName]",
@@ -621,7 +707,7 @@
 
 
     {
-      "condition": "[equals(parameters('addPublicIPAddressToEachVM'), 'Yes')]",
+      "condition": "[variables('clientPublicIP')]",
       "name": "[variables('vmCARoot').vmPublicIPName]",
       "type": "Microsoft.Network/publicIPAddresses",
       "location": "[resourceGroup().location]",
@@ -665,7 +751,7 @@
               "subnet": {
                 "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('networkSettings').vNetName, variables('networkSettings').vNetSubnet1Name)]"
               },
-              "publicIPAddress": "[if(equals(parameters('addPublicIPAddressToEachVM'), 'Yes'), variables('networkSettings').vmCARootPublicIPNicAssociation, json('null'))]"
+              "publicIPAddress": "[if(variables('clientPublicIP'), variables('networkSettings').vmCARootPublicIPNicAssociation, json('null'))]"
             }
           }
         ]
@@ -685,6 +771,13 @@
       "properties": {
         "hardwareProfile": {
           "vmSize": "[variables('vmCARoot').vmVmSize]"
+        },
+        "securityProfile": {
+          "securityType": "TrustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
         },
         "osProfile": {
           "computerName": "[variables('generalSettings').vmCARootName]",
@@ -725,7 +818,7 @@
 
 
     {
-      "condition": "[equals(parameters('addPublicIPAddressToEachVM'), 'Yes')]",
+      "condition": "[variables('clientPublicIP')]",
       "name": "[variables('vmCAEnt').vmPublicIPName]",
       "type": "Microsoft.Network/publicIPAddresses",
       "location": "[resourceGroup().location]",
@@ -770,7 +863,7 @@
               "subnet": {
                 "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('networkSettings').vNetName, variables('networkSettings').vNetSubnet1Name)]"
               },
-              "publicIPAddress": "[if(equals(parameters('addPublicIPAddressToEachVM'), 'Yes'), variables('networkSettings').vmCAEntPublicIPNicAssociation, json('null'))]"
+              "publicIPAddress": "[if(variables('clientPublicIP'), variables('networkSettings').vmCAEntPublicIPNicAssociation, json('null'))]"
             }
           }
         ]
@@ -790,6 +883,13 @@
       "properties": {
         "hardwareProfile": {
           "vmSize": "[variables('vmCAEnt').vmVmSize]"
+        },
+        "securityProfile": {
+          "securityType": "TrustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
         },
         "osProfile": {
           "computerName": "[variables('generalSettings').vmCAEntName]",
@@ -874,7 +974,7 @@
 
 
     {
-      "condition": "[and(equals(parameters('provisionLinux'), 'Yes'), equals(parameters('addPublicIPAddressToEachVM'), 'Yes'))]",
+      "condition": "[and(variables('deployLinux'), variables('clientPublicIP'))]",
       "name": "[variables('vmCALinux').vmPublicIPName]",
       "type": "Microsoft.Network/publicIPAddresses",
       "location": "[resourceGroup().location]",
@@ -894,7 +994,7 @@
       }
     },
     {
-      "condition": "[equals(parameters('provisionLinux'), 'Yes')]",
+      "condition": "[variables('deployLinux')]",
       "name": "[variables('vmCALinux').vmNicName]",
       "type": "Microsoft.Network/networkInterfaces",
       "location": "[resourceGroup().location]",
@@ -919,14 +1019,14 @@
               "subnet": {
                 "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('networkSettings').vNetName, variables('networkSettings').vNetSubnet1Name)]"
               },
-              "publicIPAddress": "[if(equals(parameters('addPublicIPAddressToEachVM'), 'Yes'), variables('networkSettings').vmCALinuxPublicIPNicAssociation, json('null'))]"
+              "publicIPAddress": "[if(variables('clientPublicIP'), variables('networkSettings').vmCALinuxPublicIPNicAssociation, json('null'))]"
             }
           }
         ]
       }
     },
     {
-      "condition": "[equals(parameters('provisionLinux'), 'Yes')]",
+      "condition": "[variables('deployLinux')]",
       "name": "[variables('generalSettings').vmCALinuxName]",
       "type": "Microsoft.Compute/virtualMachines",
       "location": "[resourceGroup().location]",
@@ -940,6 +1040,13 @@
       "properties": {
         "hardwareProfile": {
           "vmSize": "[variables('vmCALinux').vmVmSize]"
+        },
+        "securityProfile": {
+          "securityType": "TrustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
         },
         "osProfile": {
           "computerName": "[variables('generalSettings').vmCALinuxName]",
@@ -979,13 +1086,39 @@
 
   ],
   "outputs": {
-    "EnvironmentLocation": {
+    "remoteAccessMethod": {
       "type": "string",
-      "value": "[parameters('_artifactsLocation')]"
+      "value": "[parameters('remoteAccessMethod')]"
     },
-    "EnvironmentSAS": {
+    "bastionName": {
       "type": "string",
-      "value": "[parameters('_artifactsLocationSasToken')]"
+      "value": "[if(variables('deployBastion'), variables('networkSettings').bastionName, '')]"
+    },
+    "domainFQDN": {
+      "type": "string",
+      "value": "[variables('generalSettings').domainFQDN]"
+    },
+    "adminUserName": {
+      "type": "string",
+      "value": "[parameters('adminUserName')]"
+    },
+    "vNetPrefix": {
+      "type": "string",
+      "value": "[variables('networkSettings').vNetPrefix]"
+    },
+    "privateIPAddresses": {
+      "type": "object",
+      "value": {
+        "DC": "[variables('vmDC').nicPrivateIPAddress]",
+        "IIS": "[reference(resourceId('Microsoft.Network/networkInterfaces', variables('vmIIS').vmNicName), '2022-07-01').ipConfigurations[0].properties.privateIPAddress]",
+        "CA-Root": "[reference(resourceId('Microsoft.Network/networkInterfaces', variables('vmCARoot').vmNicName), '2022-07-01').ipConfigurations[0].properties.privateIPAddress]",
+        "CA": "[reference(resourceId('Microsoft.Network/networkInterfaces', variables('vmCAEnt').vmNicName), '2022-07-01').ipConfigurations[0].properties.privateIPAddress]",
+        "CA-Linux": "[if(variables('deployLinux'), reference(resourceId('Microsoft.Network/networkInterfaces', variables('vmCALinux').vmNicName), '2022-07-01').ipConfigurations[0].properties.privateIPAddress, '')]"
+      }
+    },
+    "publicFQDNs": {
+      "type": "object",
+      "value": "[if(variables('clientPublicIP'), createObject('DC', reference(resourceId('Microsoft.Network/publicIPAddresses', variables('vmDC').vmPublicIPName), '2022-07-01').dnsSettings.fqdn, 'IIS', reference(resourceId('Microsoft.Network/publicIPAddresses', variables('vmIIS').vmPublicIPName), '2022-07-01').dnsSettings.fqdn, 'CA-Root', reference(resourceId('Microsoft.Network/publicIPAddresses', variables('vmCARoot').vmPublicIPName), '2022-07-01').dnsSettings.fqdn, 'CA', reference(resourceId('Microsoft.Network/publicIPAddresses', variables('vmCAEnt').vmPublicIPName), '2022-07-01').dnsSettings.fqdn, 'CA-Linux', if(variables('deployLinux'), reference(resourceId('Microsoft.Network/publicIPAddresses', variables('vmCALinux').vmPublicIPName), '2022-07-01').dnsSettings.fqdn, '')), createObject())]"
     }
   }
 }

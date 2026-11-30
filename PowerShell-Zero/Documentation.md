@@ -11,7 +11,7 @@ The lab is an isolated Windows domain in Azure DevTest Labs. Students normally e
 | Computer | Deployment | Operating system / image | Size | Configured role |
 | --- | --- | --- | --- | --- |
 | `DC` | Always | Windows Server 2025 Datacenter Core, small-disk Gen 2 marketplace image | `Standard_B2s` | AD DS forest root, DNS server, and seeded directory data |
-| `CLI` | Always | Pinned custom Azure Compute Gallery image `CLI-Server2025/0.1.1` | `Standard_D2as_v7` | Interactive student entry point and domain member |
+| `CLI` | Always | Pinned custom Azure Compute Gallery image `CLI-Server2025/0.1.4` | `Standard_D2s_v6` | Interactive student entry point and domain member |
 | `WEB` | Optional | Windows Server 2025 Datacenter with Desktop Experience, small-disk Gen 2 marketplace image | `Standard_B2s` | Domain member with IIS, file-server role, sample files, and sample events |
 
 The `CLI` image is a private, subscription-specific image referenced by its full resource ID. It is a Server 2025 image with these components installed: PowerShell 7, VS Code, Putty, select RSAT tools.
@@ -125,7 +125,7 @@ The available state is particularly well suited to:
 
 A course planner must not assume the following without separate validation or installation:
 
-- Windows 11: the current `CLI` reference is `CLI-Server2025/0.1.1`.
+- A Windows 11 client: `CLI` runs Windows Server 2025 (`CLI-Server2025/0.1.4`).
 - RSAT for the ActiveDirectory, DNS, GroupPolicy, ServerManager, and FileServices management tools on `CLI`. Installation of these was best-effort.
 - PowerShell Gallery modules beyond what the private image happens to contain.
 - Azure CLI, the Az PowerShell module, an Azure managed identity, Azure RBAC rights, or student Azure credentials. The VMs are Azure-hosted, but the guest workload is a Windows/domain lab rather than an Azure-management lab.

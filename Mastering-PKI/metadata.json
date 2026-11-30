@@ -1,7 +1,7 @@
 {
   "itemDisplayName": "Mastering PKI Lab",
-  "description": "This template deploys a lab environment for the Mastering PKI course. This includes four Windows and (optionally) one Linux VMs. There's a AD DC, a stand-alone root CA, an Enterprise CA, and a workstation. The optional Linux has OpenSSL and nginx.",
+  "description": "This template deploys a lab environment for the Mastering PKI course. This includes four Windows Server 2025 VMs and (optionally) one Ubuntu Linux VM, all with Trusted Launch. There's a AD DC, a stand-alone root CA, an Enterprise CA, and an IIS workstation. Access is through Azure Bastion (default) or public IPs. The optional Linux VM has OpenSSL.",
   "summary": "This template deploys a lab environment for the Mastering PKI course. This includes a number of Windows and (optionally) Linux VMs.",
   "githubUsername": "PaulDash",
-  "dateUpdated": "2020-03-02"
+  "dateUpdated": "2026-12-01"
 }

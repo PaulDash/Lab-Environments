@@ -28,7 +28,6 @@
       "type": "string",
       "defaultValue": "Basic",
       "allowedValues": [
-        "Developer",
         "Basic",
         "Standard"
       ],
@@ -682,10 +681,6 @@
     "EnvironmentLocation": {
       "type": "string",
       "value": "[parameters('_artifactsLocation')]"
-    },
-    "EnvironmentSAS": {
-      "type": "string",
-      "value": "[parameters('_artifactsLocationSasToken')]"
     }
   }
 }

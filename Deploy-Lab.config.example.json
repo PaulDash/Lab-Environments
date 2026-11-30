@@ -1,0 +1,8 @@
+{
+  "subscriptionId": "00000000-0000-0000-0000-000000000000",
+  "resourceGroup": "<lab resource group>",
+  "labName": "<DevTest Labs name>",
+  "userId": "<lab user object ID>",
+  "gitHubRepo": "<owner>/<repo>",
+  "gitHubBranch": "master"
+}
